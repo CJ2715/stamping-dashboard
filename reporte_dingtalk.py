@@ -6,39 +6,37 @@ import base64
 import urllib.parse
 import requests
 import pandas as pd
-from datetime import datetime, timedelta
+from datetime import datetime
 
 # 1. Obtener las llaves de GitHub Secrets
 webhook = os.environ.get('WEBHOOK')
 secret = os.environ.get('SECRET')
 
-# 2. Leer tu archivo CSV (asegúrate de que se llame así en tu repo)
+# 2. Leer tu archivo CSV
 try:
-    # Ajusta el nombre si tu archivo se llama distinto (ej. 'datos.csv')
     df = pd.read_csv('datos.csv') 
 except Exception as e:
     print(f"Error leyendo el CSV: {e}")
     exit(1)
 
-# 3. Calcular datos de la semana actual (últimos 7 días)
-hoy = datetime.now()
-hace_7_dias = hoy - timedelta(days=7)
-df['Date'] = pd.to_datetime(df['Date'], errors='coerce')
-df_semana = df[df['Date'] >= hace_7_dias]
+# 3. Calcular métricas de forma segura (sin importar cómo se llamen las columnas)
+total_eventos = len(df)
 
-# Calcular métricas
-total_dt = df_semana['Downtime(min)'].sum()
-eventos = len(df_semana)
-maquina_top = df_semana.groupby('Machine')['Downtime(min)'].sum().idxmax() if eventos > 0 else "N/A"
+# Buscamos la columna de downtime (puede llamarse Downtime, Downtime(min), etc.)
+col_downtime = next((col for col in df.columns if 'downtime' in col.lower()), None)
+total_dt = df[col_downtime].sum() if col_downtime else 0
+
+# Buscamos la columna de máquina
+col_maquina = next((col for col in df.columns if 'machine' in col.lower() or 'maquina' in col.lower()), None)
+maquina_top = df[col_maquina].mode()[0] if col_maquina and not df[col_maquina].empty else "N/A"
 
 # 4. Armar el mensaje (Formato Markdown para DingTalk)
-texto = f"""### 📊 Reporte Semanal de Downtime
-**Fecha de análisis:** {hoy.strftime('%Y-%m-%d')}
-**Periodo:** Últimos 7 días
+texto = f"""### 📊 Reporte de Downtime (Stamping)
+**Fecha de análisis:** {datetime.now().strftime('%Y-%m-%d')}
 ---
 * **Total Downtime:** {total_dt} min
-* **Eventos registrados:** {eventos}
-* **Máquina con más fallas:** {maquina_top}
+* **Eventos registrados:** {total_eventos}
+* **Máquina más frecuente:** {maquina_top}
 ---
 **🔗 Ver dashboard completo:**
 [Click aquí para analizar](https://cj2715.github.io/stamping-dashboard/dashboard.html)
@@ -47,7 +45,7 @@ texto = f"""### 📊 Reporte Semanal de Downtime
 payload = {
     "msgtype": "markdown",
     "markdown": {
-        "title": "Reporte Semanal Stamping",
+        "title": "Reporte Stamping",
         "text": texto
     }
 }
